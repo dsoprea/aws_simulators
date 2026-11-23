@@ -11,6 +11,7 @@ In-memory AWS simulators for Creatify tests. Install and pytest commands live in
 | **DynamoDB** | Regional table partitions; in-memory query/scan subset, transact writes; `FakeDynamoDbClient` |
 | **EC2** | Per-thread instance lifecycle: `RunInstances`, start/stop/terminate, describe, `create_tags`; linux/windows timings and `be_quick` mode |
 | **Step Functions** | ASL execution: `lambda:invoke` handler map, default **5s** pre-step delay before each Task invoke (`step_delay_seconds`), manager thread + per-state workers, Map `ThreadPoolExecutor` (`MaxConcurrency`); `FakeSfnClient` (`start_execution`, `describe_execution`) |
+| **CloudFront** | Distribution seed/list/get, cache invalidations (`create_invalidation` completes synchronously by default), canned/custom **signed URLs** via `signing_utility` + `generate_signed_url_for_distribution`; `FakeCloudFrontClient` |
 
 ## AppStream lifecycle (summary)
 

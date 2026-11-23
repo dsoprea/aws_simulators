@@ -25,6 +25,8 @@ This package is vendored at [`vendor/internal/creatify_aws_simulators/`](.) and 
 
 **Step Functions:** `StateMachineSimulator` runs a **subset** of Amazon States Language for Creatify workflows: `lambda:invoke` Tasks with a handler map, Choice, Wait, Pass, inline Map (`ThreadPoolExecutor` sized by `MaxConcurrency`), Retry, and Catch. It is **not** a complete Step Functions service.
 
+**CloudFront:** `CloudFrontSimulator` models distribution inventory, cache invalidations, and signed URL generation for private content tests. It is **not** an HTTP CDN and does **not** replace S3Mock or live CloudFront edge behavior.
+
 ---
 
 ## Design rules
@@ -80,11 +82,16 @@ src/creatify_as/
   sfn/
     simulator.py      # StateMachineSimulator, StateMachineSimulatorConfig
     fake_client.py    # FakeSfnClient (boto-shaped)
+  cloudfront/
+    simulator.py       # CloudFrontSimulator, CloudFrontSimulatorConfig
+    fake_client.py     # FakeCloudFrontClient (boto-shaped)
+    signing_utility.py   # Canned/custom signed URL builders
   dynamodb/
     simulator.py      # DynamoDbSimulator, DynamoDbSimulatorConfig
     fake_client.py    # FakeDynamoDbClient (regional)
 tests/
   appstream/test_simulator.py
+  cloudfront/test_cloudfront_simulator.py
   ec2/test_ec2_simulator.py
   dynamodb/test_dynamodb_simulator.py
   sfn/test_sfn_simulator.py
@@ -245,6 +252,68 @@ Set `PlatformType="linux"` or `"windows"` on `run_instances`, tag `creatify_as_p
 | `wait_for_instance_state(...)` | Poll until a state is reached |
 
 Vendor unit tests always use `be_quick=True` plus a no-op or recording `sleep_fn` — never multi-minute wall-clock sleeps in CI.
+
+---
+
+## CloudFront module
+
+### Quick start
+
+```python
+import creatify_as.cloudfront.fake_client
+import creatify_as.cloudfront.simulator
+
+simulator = creatify_as.cloudfront.simulator.CloudFrontSimulator(
+  sleep_fn=lambda seconds: None,
+)
+client = creatify_as.cloudfront.fake_client.FakeCloudFrontClient(simulator)
+
+distribution_id = simulator.seed_distribution(
+  distribution_id="E1234567890ABC",
+  alias_hostnames=["knowledgeable.example.com"],
+  origin_domain_name="example-bucket.s3.amazonaws.com",
+)
+
+client.create_invalidation(
+  DistributionId=distribution_id,
+  InvalidationBatch={
+    "Paths": {"Quantity": 1, "Items": ["/*"]},
+    "CallerReference": "deploy-test",
+  },
+)
+```
+
+### `CloudFrontSimulatorConfig`
+
+| Field | Default | Role |
+|-------|---------|------|
+| `account_id` | `123456789012` | Distribution ARN construction |
+| `invalidation_delay_seconds` | `0.0` | When positive, invalidations stay `InProgress` until the delay elapses |
+
+### Signed URLs
+
+CloudFront private content tests use `signing_utility` (wraps `botocore.signers.CloudFrontSigner`) or `generate_signed_url_for_distribution` after `seed_distribution(..., trusted_key_pair_id=..., private_key_pem=...)`. **Signing requires the `cryptography` package** in the environment running those helpers (present in typical dev installs; not listed as a hard dependency of `creatify_as`).
+
+Embedded test key constants live in `creatify_as.cloudfront.fixture_keys` for vendor unit tests only.
+
+### `FakeCloudFrontClient` coverage
+
+| Method | Notes |
+|--------|--------|
+| `create_invalidation` / `get_invalidation` / `list_invalidations` | Paths recorded; default sync complete |
+| `get_distribution` / `get_distribution_config` | Seeded distributions only |
+| `list_distributions` | Optional `AliasHostnameFilter` simulator extension |
+
+CloudFront is **global** inventory (not regional partitions); `meta.region_name` defaults to `us-east-1` for boto parity.
+
+### Test helpers on simulator
+
+| Method | Purpose |
+|--------|---------|
+| `reset()` | Clear distributions and invalidations |
+| `seed_distribution(...)` | Insert distribution + S3-shaped origin without API |
+| `seed_trusted_signer_on_distribution(...)` | Attach key pair for signed URL tests |
+| `wait_for_invalidation_completed(...)` | Poll when `invalidation_delay_seconds` > 0 |
 
 ---
 
@@ -489,6 +558,13 @@ cd lambda/instance_lifecycle/project
 - Pagination tokens return empty follow-up pages.
 - No IAM, service quotas, or throttling.
 - Not all boto AppStream operations exist — add to `simulator.py` + `fake_client.py` when needed.
+
+**CloudFront**
+
+- Control plane only — **no HTTP edge**, no origin fetch, no cache simulation.
+- No `create_distribution` / `update_distribution` in v1 — use `seed_distribution`.
+- Signed URL signing needs **`cryptography`** at runtime when those code paths run.
+- Pagination tokens return empty follow-up pages.
 
 **DynamoDB**
 
