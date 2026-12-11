@@ -6,7 +6,7 @@ In-memory AWS service simulators for Creatify tests. Each module provides:
 2. A **boto-shaped fake client** (where applicable) — maps AWS parameter names to the simulator.
 3. **Standalone pytest coverage** in this package — behavior is proven here before Creatify wires it in.
 
-This package is vendored at [`vendor/internal/creatify_aws_simulators/`](.) and installed as a path dependency from [`lambda/instance_lifecycle/project/pyproject.toml`](../../../lambda/instance_lifecycle/project/pyproject.toml).
+This package is vendored at [`vendor/internal/aws_simulators/`](.) and installed as a path dependency from [`lambda/instance_lifecycle/project/pyproject.toml`](../../../lambda/instance_lifecycle/project/pyproject.toml).
 
 ## What this is (and is not)
 
@@ -53,7 +53,7 @@ Defaults: **`be_quick`** simulator timing (10s transitions), built-in `VpcConfig
 ## Install and run vendor tests
 
 ```bash
-cd vendor/internal/creatify_aws_simulators
+cd vendor/internal/aws_simulators
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pytest -q
@@ -531,7 +531,7 @@ Non-AWA dependencies (students, schools, SCTI, URLs) remain **per-test monkeypat
 
 ```bash
 # 1. Vendor
-cd vendor/internal/creatify_aws_simulators && .venv/bin/python -m pytest -q
+cd vendor/internal/aws_simulators && .venv/bin/python -m pytest -q
 
 # 2. Consumer glue / integration
 cd lambda/instance_lifecycle/project
@@ -603,7 +603,7 @@ Bump `version` in `pyproject.toml` when vendor semantics change in a way consume
 
 ## Checklist for contributors
 
-- [ ] New behavior has a test in `vendor/internal/creatify_aws_simulators/tests/`
+- [ ] New behavior has a test in `vendor/internal/aws_simulators/tests/`
 - [ ] No import of `creatify_lambda` or other app packages
 - [ ] Simulator method documented with one-line docstring
 - [ ] `fake_client` method added if boto callers need it
